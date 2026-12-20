@@ -13,7 +13,8 @@ STOPWORDS = {
     "must", "about", "into", "over", "under", "up", "down", "out", "off", "just",
     "very", "really", "any", "some", "all", "also", "too", "more", "most", "much",
     "please", "show", "find", "need", "want", "looking", "look", "like", "get",
-    "give", "tell", "know", "thing", "things", "something", "best", "good",
+    "give", "tell", "know", "thing", "things", "something", "recommend",
+    "suggest", "suggestions", "option", "options", "choice", "choices",
 }
 
 # Query-side synonym expansion (maps a user word to catalog vocabulary).
@@ -90,7 +91,7 @@ def normalize(text, expand=False, keep_stopwords=False):
     """Tokenise + stem; optionally expand synonyms and drop stopwords (for queries)."""
     tokens = []
     for raw in tokenize(text):
-        if not keep_stopwords and raw in STOPWORDS and len(raw) <= 3:
+        if not keep_stopwords and raw in STOPWORDS:
             continue
         tok = stem(raw)
         tokens.append(tok)

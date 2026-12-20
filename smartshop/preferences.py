@@ -67,6 +67,12 @@ CONCEPTS = {
     "budget": ["cheap", "cheapest", "budget", "affordable", "inexpensive", "low price", "low-cost", "save money", "tight budget", "not expensive"],
     "premium": ["premium", "flagship", "high end", "high-end", "top of the line", "luxury", "pro"],
     "best value": ["best value", "value for money", "bang for the buck", "bang for buck", "worth the money", "good deal", "bargain"],
+    "performance": ["fast", "powerful", "performance", "speed", "snappy", "responsive", "no lag", "high performance"],
+    "display": ["display", "screen", "bright screen", "refresh rate", "resolution", "colors", "colourful", "oled screen"],
+    "rugged": ["rugged", "drop proof", "heavy duty", "built tough"],
+    "grip": ["grip", "traction", "non slip", "non-slip", "court shoes"],
+    "app": ["app", "app control", "companion app", "phone app"],
+    "timer": ["timer", "delay start", "programmable", "pre-set"],
 }
 
 UNITS_AFTER_NUMBER = (
