@@ -148,7 +148,8 @@ def build_insights(catalog):
     risk_watch = []
     for p in products:
         t = trust[p["id"]]
-        if t["risk"]["flags"] or t["risk"]["level"] in ("medium", "high"):
+        flag_details = t["risk"]["flags"]
+        if flag_details or t["risk"]["level"] in ("medium", "high"):
             risk_watch.append({
                 "id": p["id"],
                 "name": p["name"],
@@ -159,7 +160,8 @@ def build_insights(catalog):
                 "trust": t["score"],
                 "grade": t["grade"],
                 "risk_level": t["risk"]["level"],
-                "flags": t["risk"]["flags"],
+                "flags": [f["label"] for f in flag_details],
+                "flag_details": flag_details,
             })
     risk_watch.sort(key=lambda r: (-len(r["flags"]), r["trust"]))
 

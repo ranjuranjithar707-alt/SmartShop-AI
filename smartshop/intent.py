@@ -40,6 +40,14 @@ REFINE_RE = re.compile(
 PRODUCT_INFO_RE = re.compile(
     r"\b(tell me about|what about|details?|specs?|specifications?|information|info|how much is|price of)\b"
 )
+RECOMMEND_CUES_RE = re.compile(
+    r"\b(?:best|top|recommend\w*|suggest\w*|show|find|looking for|need|want|buy|shop\w*|options|picks|under|budget|cheap\w*|affordable|premium|gift|ideas?)\b"
+    r"|\$\s?\d|\d+\s*(?:dollars|usd|bucks)"
+)
+ALT_RE = re.compile(r"\b(?:alternatives?|instead of|competitors?|similar to|other than)\b")
+REVIEW_PHRASE_RE = re.compile(
+    r"trust ?score|review analysis|red flags|green flags|reviews? (?:say|about|on|for)|what do (?:people|buyers|reviewers|owners) (?:say|think)"
+)
 
 
 def _name_token_variants(product):
@@ -119,28 +127,47 @@ def compare_targets(message, catalog):
 
 
 def classify(message, prefs, product_matches, session_state):
-    """Return one of: compare, trust, greeting, thanks, help, more, refine, recommend, product, fallback."""
+    """Return one of: compare, trust, greeting, thanks, help, alternatives, more, refine, recommend, product, fallback."""
     text = (message or "").lower().strip()
-    has_constraints = bool(
-        prefs.get("category") or prefs.get("brand") or prefs.get("concepts")
-        or prefs.get("budget_max") or prefs.get("budget_min") or prefs.get("min_trust")
+    strong_request = bool(
+        prefs.get("category")
+        or prefs.get("budget_max") is not None
+        or prefs.get("budget_min") is not None
+        or prefs.get("around") is not None
+        or prefs.get("min_trust")
     )
+    has_constraints = strong_request or bool(prefs.get("brand") or prefs.get("concepts"))
     has_last = bool(session_state.get("last_result_ids"))
     compare_signal = bool(COMPARE_RE.search(text))
     trust_signal = bool(TRUST_RE.search(text))
+    recommend_cues = bool(RECOMMEND_CUES_RE.search(text))
 
     if compare_signal and (len(product_matches) >= 2 or "vs" in text or "versus" in text or "compare" in text):
         return "compare"
-    if trust_signal and (product_matches or re.search(r"trust ?score|review", text)):
+    if trust_signal and product_matches:
+        return "trust"
+    if trust_signal and REVIEW_PHRASE_RE.search(text) and not recommend_cues:
+        return "trust"
+    if trust_signal and not strong_request and not recommend_cues:
         return "trust"
     if GREETING_RE.search(text) and not product_matches and not has_constraints:
         return "greeting"
     if THANKS_RE.search(text) and not product_matches and not has_constraints and not has_last:
         return "thanks"
-    if HELP_RE.search(text) and not product_matches and not re.search(r"\bunder|\bbudget|\$\d", text):
+    if HELP_RE.search(text) and not product_matches and not strong_request:
         return "help"
+    if ALT_RE.search(text):
+        if product_matches:
+            return "alternatives"
+        if has_last:
+            return "more"
     if has_last and MORE_RE.search(text) and not product_matches:
         return "more"
+    if product_matches and not recommend_cues and not strong_request:
+        # a named product with no shopping cues: aspect/review question or plain product info
+        if prefs.get("concepts") or trust_signal:
+            return "trust"
+        return "product"
     if has_constraints and REFINE_RE.search(text) and re.search(
         r"\b(cheaper|less expensive|more affordable|lower price|higher trust|better trust|more trusted|only verified|verified only|even cheaper|best value|sort by|filter)\b",
         text,
@@ -149,10 +176,6 @@ def classify(message, prefs, product_matches, session_state):
         return "recommend"
     if has_last and REFINE_RE.search(text) and not has_constraints and not product_matches:
         return "refine"
-    if product_matches and not has_constraints:
-        if PRODUCT_INFO_RE.search(text) or len(tokenize(text)) <= 6:
-            return "product"
-        return "product"
     if has_constraints or product_matches:
         return "recommend"
     return "fallback"
