@@ -6,6 +6,7 @@ Run locally:  python app.py    (or: gunicorn -b 0.0.0.0:$PORT app:app)
 
 import os
 import pathlib
+import re
 
 from flask import Flask, jsonify, request, send_from_directory
 
@@ -20,6 +21,7 @@ from smartshop.sessions import SessionStore
 BASE_DIR = pathlib.Path(__file__).resolve().parent
 STATIC_DIR = BASE_DIR / "static"
 MAX_MESSAGE_LENGTH = 1200
+SESSION_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 
 
 def _float_arg(name):
@@ -45,8 +47,8 @@ def create_app(data_dir=None, catalog=None):
         pass
 
     catalog = catalog or Catalog.load(data_dir)
-    index = BM25Index(catalog)
-    engine = ChatEngine(catalog, index)
+    search_index = BM25Index(catalog)
+    engine = ChatEngine(catalog, search_index)
     insights = build_insights(catalog)
     sessions = SessionStore()
 
@@ -106,7 +108,7 @@ def create_app(data_dir=None, catalog=None):
 
         items = search_catalog(
             catalog,
-            index,
+            search_index,
             q=q or None,
             category=category,
             brand=brand,
@@ -174,8 +176,8 @@ def create_app(data_dir=None, catalog=None):
         if len(message) > MAX_MESSAGE_LENGTH:
             return jsonify({"error": "message_too_long", "message": f"Keep messages under {MAX_MESSAGE_LENGTH} characters."}), 400
         session_id = data.get("session_id")
-        if session_id is not None and (not isinstance(session_id, str) or len(session_id) > 64):
-            return jsonify({"error": "invalid_session", "message": "session_id must be a string under 64 characters."}), 400
+        if session_id is not None and (not isinstance(session_id, str) or not SESSION_ID_RE.match(session_id)):
+            return jsonify({"error": "invalid_session", "message": "session_id must be 1-64 letters, digits, '-' or '_'."}), 400
         history = data.get("history") if isinstance(data.get("history"), list) else None
         if history and len(history) > 20:
             history = history[-20:]
@@ -201,7 +203,7 @@ def create_app(data_dir=None, catalog=None):
         if not session_id:
             data = request.get_json(silent=True) or {}
             session_id = data.get("session_id", "") if isinstance(data, dict) else ""
-        if not session_id or not isinstance(session_id, str) or len(session_id) > 64:
+        if not session_id or not isinstance(session_id, str) or not SESSION_ID_RE.match(session_id):
             return jsonify({"error": "missing_session", "message": "Pass ?session_id=... or {\"session_id\": ...}"}), 400
         cleared = sessions.clear(session_id)
         return jsonify({"cleared": cleared, "session_id": session_id})

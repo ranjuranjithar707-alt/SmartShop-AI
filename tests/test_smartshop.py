@@ -53,7 +53,8 @@ def test_trust_scores_are_bounded_and_derived(catalog):
 
 def test_trust_recomputation_is_deterministic(catalog):
     fresh = Catalog.load()
-    again = compute_all(fresh)
+    again, prior_a = compute_all(fresh.products, fresh.reviews_by_product)
+    assert abs(prior_a - fresh.prior_mean) < 1e-9
     for product in catalog.products:
         assert abs(again[product["id"]]["score"] - catalog.trust[product["id"]]["score"]) < 1e-9
 
@@ -241,7 +242,7 @@ def test_history_persists_and_clears(client):
     history = client.get(f"/api/history?session_id={sid}").get_json()
     assert len(history["messages"]) >= 2
     assert any(m["role"] == "assistant" for m in history["messages"])
-    assert history["messages"][-1]["products"] is not None
+    assert history["messages"][-1]["payload"]["products"] is not None
 
     cleared = client.delete(f"/api/history?session_id={sid}")
     assert cleared.status_code == 200

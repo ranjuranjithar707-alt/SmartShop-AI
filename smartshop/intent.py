@@ -148,7 +148,13 @@ def classify(message, prefs, product_matches, session_state):
     if compare_signal and has_last:
         return "compare"
     if trust_signal and product_matches:
-        return "trust"
+        explicit_trust_q = re.search(
+            r"\b(?:should i buy|worth (?:buying|it|the money)|trust(?:ed|worthy)?|trust ?score|reliab\w*|"
+            r"legit|scam|any good|is (?:it|this|that|the [\w\s]+?) (?:any )?(?:good|safe|legit|reliable|worth))\b",
+            text,
+        )
+        if explicit_trust_q or not recommend_cues:
+            return "trust"
     if trust_signal and REVIEW_PHRASE_RE.search(text) and not recommend_cues:
         return "trust"
     if trust_signal and not strong_request and not recommend_cues:
