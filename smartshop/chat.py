@@ -32,7 +32,7 @@ def verdict_for_trust(trust):
         return "Generally reliable, with a few caveats worth checking in the aspect breakdown."
     if score >= 62:
         return "Mixed evidence — a fair share of reviewers raise complaints."
-    return "Weak buy signal — " + (flags[0] if flags else "reviews are inconsistent and ratings are low.")
+    return "Weak buy signal — " + (flags[0].get("label", "risk signals") if flags else "reviews are inconsistent and ratings are low.")
 
 
 def sentiment_word(positive_pct):
@@ -70,7 +70,18 @@ class ChatEngine:
         state = session["state"]
         base_prefs = state.get("prefs") if isinstance(state.get("prefs"), dict) else None
         fresh = extract_preferences(text, self.catalog, base=None)
-        prefs = extract_preferences(text, self.catalog, base=base_prefs)
+        merged_base = base_prefs
+        if base_prefs:
+            fresh_cat = fresh.get("category")
+            fresh_brand = fresh.get("brand")
+            if fresh_cat and base_prefs.get("category") and fresh_cat != base_prefs["category"]:
+                merged_base = None
+            elif fresh_brand and base_prefs.get("brand") and fresh_brand != base_prefs["brand"]:
+                merged_base = None
+            elif fresh_cat and base_prefs.get("brand") and not fresh_brand:
+                # a freshly named category starts a new browse: drop the old brand filter
+                merged_base = {k: v for k, v in base_prefs.items() if k != "brand"}
+        prefs = extract_preferences(text, self.catalog, base=merged_base)
         matches = intent_mod.match_products(text, self.catalog, limit=4)
         label = intent_mod.classify(text, fresh, matches, state)
 
@@ -88,6 +99,8 @@ class ChatEngine:
             payload = self._reply_compare(text, matches, fresh, state)
         elif label == "trust":
             payload = self._reply_trust(text, matches, fresh, state)
+        elif label == "alternatives":
+            payload = self._reply_alternatives(matches[0][0], fresh, state)
         elif label == "more":
             payload = self._reply_more(text, session)
         elif label == "refine":
@@ -148,9 +161,7 @@ class ChatEngine:
     def _active_prefs_for_display(self, label, prefs, fresh, state):
         if label in ("recommend", "refine", "more"):
             return prefs
-        if label == "compare":
-            return fresh
-        return fresh
+        return {}
 
     def _build_starters(self):
         catalog = self.catalog
@@ -240,6 +251,39 @@ class ChatEngine:
         )
         return {"reply": reply, "suggestions": self.starters[:4]}
 
+    def _reply_alternatives(self, product, fresh, state):
+        prefs = {
+            "category": product["category"],
+            "brand": None,
+            "budget_min": fresh.get("budget_min"),
+            "budget_max": fresh.get("budget_max"),
+            "around": fresh.get("around"),
+            "min_trust": fresh.get("min_trust"),
+            "concepts": [],
+            "sort": fresh.get("sort") or "trust_desc",
+            "verified_only": bool(fresh.get("verified_only")),
+        }
+        label = self.catalog.category_label(product["category"]).lower()
+        intro = (
+            f"Here are alternatives to the **{product['name']}** in {label}, "
+            "ranked by trust score, relevance and price:"
+        )
+        query_text = f"{product['name']} {product.get('description', '')} {' '.join(product.get('tags') or [])}"
+        payload = self._reply_recommend(
+            "",
+            prefs,
+            fresh,
+            state,
+            query_text=query_text,
+            exclude_ids=[product["id"]],
+            intro_override=intro,
+        )
+        shown = state.get("shown_ids") or []
+        if product["id"] not in shown:
+            shown.append(product["id"])
+        state["shown_ids"] = shown
+        return payload
+
     def _reply_recommend(self, text, prefs, fresh, state, query_text=None, exclude_ids=None, intro_override=None):
         # cheap follow-ups without explicit numbers: tighten budget relative to previous search
         working = dict(prefs)
@@ -264,7 +308,7 @@ class ChatEngine:
         topic_id = state.get("topic_product_id")
         if topic_id and topic_id in self.catalog.by_id and not fresh.get("category") and not fresh.get("brand"):
             topic = self.catalog.by_id[topic_id]
-            if re.search(r"\b(alternative|alternatives|instead|cheaper|other|similar)\b", text.lower()):
+            if re.search(r"\b(alternative|alternatives|instead|other options\s+in|similar)\b", text.lower()):
                 if not working.get("category"):
                     working["category"] = topic["category"]
                 notes_extra.append(
@@ -355,8 +399,9 @@ class ChatEngine:
             lines.append(
                 f"{index}. **{card['name']}** — {money(card['price'])} · Trust {trust['score']}/100 (Grade {trust['grade']})"
             )
-            if item["reasons"]:
-                lines.append("   • " + " · ".join(item["reasons"][:3]))
+            reasons = [r for r in (item["reasons"] or []) if not r.lower().startswith("trust ")][:3]
+            if reasons:
+                lines.append("   • " + " · ".join(reasons))
         return "\n".join(lines)
 
     def _recommend_verdict(self, ranked, cards):
@@ -391,7 +436,7 @@ class ChatEngine:
         cons = full_card.get("cons") or []
         if cons:
             worst = cons[0]
-            if worst.get("polarity", 0) < -0.1:
+            if worst.get("score", worst.get("polarity", 0)) < -0.1:
                 sentence += f" Main caveat: reviewers often flag {worst['label']}."
         return sentence
 
@@ -498,7 +543,7 @@ class ChatEngine:
                 for c in trust["cons"][:3]
             ))
         lines.append(verdict_for_trust(trust))
-        card = self.catalog.card(detail, ["Asked about directly"])
+        card = self.catalog.card(detail, ["Details, specs and review summary from the catalog"])
         state["topic_product_id"] = detail["id"]
         return {
             "reply": "\n".join(lines),
@@ -546,11 +591,16 @@ class ChatEngine:
                 lines.append(f"• **{comp['label']}** {comp['score']}/100 (weight {round(comp['weight'] * 100)}%): {comp['detail']}")
             risk = trust.get("risk") or {}
             if risk.get("flags"):
-                lines.append("Risk signals: " + "; ".join(risk["flags"]))
+                lines.append("Risk signals: " + "; ".join(f.get("label", "") for f in risk["flags"]))
             else:
                 lines.append("Risk signals: none detected (no duplicate reviews, no extreme polarization, healthy verified ratio).")
 
-            focused = aspect_focus(trust.get("aspects"), fresh.get("concepts"))
+            asked_concepts = fresh.get("concepts") or []
+            focused = aspect_focus(trust.get("aspects"), asked_concepts)
+            if asked_concepts and not focused:
+                lines.append(
+                    "\nOn **" + ", ".join(concept_label(c) for c in asked_concepts[:3]) + "**: reviewers rarely discuss this for this product."
+                )
             if focused:
                 for aspect in focused:
                     if aspect["mentions"] == 0:
@@ -605,9 +655,28 @@ class ChatEngine:
             if ranked:
                 cards = [self.catalog.card(item["product"], item["reasons"]) for item in ranked]
                 scope = self.catalog.category_label(category).lower() if category else "the catalog"
+                body = self._ranked_lines(ranked, cards)
+                concepts = fresh.get("concepts") or []
+                aspect_lines = []
+                if concepts:
+                    for item in ranked:
+                        product = item["product"]
+                        product_trust = self.catalog.trust[product["id"]]
+                        for aspect in aspect_focus(product_trust.get("aspects"), concepts):
+                            aspect_lines.append(
+                                f"• {product['name']} — {aspect['label']}: {aspect['positive_pct']}% of "
+                                f"{aspect['mentions']} mentions positive ({sentiment_word(aspect['positive_pct'])})."
+                            )
+                if aspect_lines:
+                    body += (
+                        "\n\nWhat reviewers say on "
+                        + ", ".join(concept_label(c) for c in concepts[:3])
+                        + ":\n"
+                        + "\n".join(aspect_lines[:8])
+                    )
                 reply = (
                     f"Here's how the most trustworthy matches in {scope} rank by review-based trust score:\n\n"
-                    + self._ranked_lines(ranked, cards)
+                    + body
                     + "\n\nAsk about any product by name for the full breakdown, or tell me to compare two of them."
                 )
                 self._save_results(state, {**fresh, "sort": "trust_desc"}, ranked, query_text=text)
@@ -632,7 +701,7 @@ class ChatEngine:
         if flagged:
             lines.append(
                 "**Watch out:** " + ", ".join(
-                    f"{p['name']} ({self.catalog.trust[p['id']]['score']}/100, risk: {', '.join(self.catalog.trust[p['id']]['risk']['flags'][:2])})"
+                    f"{p['name']} ({self.catalog.trust[p['id']]['score']}/100, risk: {', '.join(f.get('label', '') for f in self.catalog.trust[p['id']]['risk']['flags'][:2])})"
                     for p in flagged
                 ) + " have risk signals in their review data."
             )
