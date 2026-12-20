@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#070a17">
+  <meta name="description" content="SmartShop AI — review-powered shopping assistant with trust scores, product comparisons and shopping insights.">
+  <title>SmartShop AI — Review-powered shopping assistant</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <div class="bg" aria-hidden="true">
+    <div class="orb orb-a"></div>
+    <div class="orb orb-b"></div>
+    <div class="orb orb-c"></div>
+    <div class="grid-overlay"></div>
+  </div>
+
+  <header class="topbar">
+    <a class="brand" href="#chat" data-tab="chat" aria-label="SmartShop AI home">
+      <span class="brand-mark" aria-hidden="true">S</span>
+      <span class="brand-text">SmartShop <span class="grad">AI</span></span>
+    </a>
+    <nav class="nav" aria-label="Main navigation">
+      <button class="nav-btn active" type="button" data-tab="chat">✦ Chat</button>
+      <button class="nav-btn" type="button" data-tab="catalog">▦ Catalog</button>
+      <button class="nav-btn" type="button" data-tab="compare">⇄ Compare <span class="badge" id="compareBadge" hidden>0</span></button>
+      <button class="nav-btn" type="button" data-tab="insights">◔ Insights</button>
+    </nav>
+  </header>
+
+  <main class="main">
+    <!-- ================================ CHAT ================================ -->
+    <section class="view active" id="view-chat" aria-label="Shopping chat">
+      <div class="chat-shell">
+        <div class="chat-head">
+          <div>
+            <h1 class="chat-title">Shopping answers, grounded in <span class="grad">real reviews</span></h1>
+            <p class="chat-sub">Recommendations, trust scores, comparisons and aspect-level review analysis — computed live from the catalog. No paid APIs.</p>
+          </div>
+          <button class="ghost-btn" id="clearChatBtn" type="button">Clear chat</button>
+        </div>
+        <div class="messages" id="messages" aria-live="polite"></div>
+        <div class="suggestions" id="chatSuggestions" aria-label="Suggested questions"></div>
+        <form class="composer" id="composer" autocomplete="off">
+          <input id="chatInput" class="composer-input" type="text" maxlength="1200" placeholder="Ask about products, budgets, reviews or comparisons…" aria-label="Message SmartShop AI">
+          <button class="send-btn" id="sendBtn" type="submit" aria-label="Send message">➤</button>
+        </form>
+      </div>
+    </section>
+
+    <!-- ================================ CATALOG ================================ -->
+    <section class="view" id="view-catalog" aria-label="Product catalog">
+      <div class="page">
+        <div class="page-head">
+          <h2>Product catalog</h2>
+          <p class="muted">Search the catalog, filter by category, brand, price and review-based trust score. Every trust score is computed from that product's stored reviews.</p>
+        </div>
+        <div class="filter-bar">
+          <input id="catSearch" class="input" type="search" placeholder="Search products, tags, features…" aria-label="Search catalog" maxlength="200">
+          <select id="catBrand" class="input select" aria-label="Brand"><option value="">All brands</option></select>
+          <select id="catTrust" class="input select" aria-label="Minimum trust score">
+            <option value="">Any trust score</option>
+            <option value="60">Trust 60+</option>
+            <option value="70">Trust 70+</option>
+            <option value="75">Trust 75+</option>
+            <option value="80">Trust 80+</option>
+          </select>
+          <select id="catSort" class="input select" aria-label="Sort products"></select>
+        </div>
+        <div class="chip-row" id="catCats" aria-label="Categories"></div>
+        <div class="price-row">
+          <label for="catPrice">Max price: <strong id="catPriceLabel">Any</strong></label>
+          <input type="range" id="catPrice" min="0" max="1900" step="10" value="1900" aria-label="Maximum price">
+        </div>
+        <div class="results-bar">
+          <span id="catCount" class="muted">Loading…</span>
+          <button class="ghost-btn" id="catReset" type="button">Reset filters</button>
+        </div>
+        <div class="cards-grid" id="catGrid"></div>
+      </div>
+    </section>
+
+    <!-- ================================ COMPARE ================================ -->
+    <section class="view" id="view-compare" aria-label="Compare products">
+      <div class="page">
+        <div class="page-head">
+          <h2>Compare products</h2>
+          <p class="muted">Add up to 4 products from the catalog or chat. You'll get an attribute-by-attribute table with winners and a computed verdict based on trust, rating, price and review evidence.</p>
+        </div>
+        <div class="compare-tray" id="compareTray"></div>
+        <div id="compareResult"></div>
+      </div>
+    </section>
+
+    <!-- ================================ INSIGHTS ================================ -->
+    <section class="view" id="view-insights" aria-label="Shopping insights">
+      <div class="page">
+        <div class="page-head">
+          <h2>Shopping insights</h2>
+          <p class="muted">Catalog-wide analytics aggregated from every review record — trust distribution, review sentiment, brand standing and risk-flagged products.</p>
+        </div>
+        <div id="insightsBody"><div class="loading-card">Loading insights…</div></div>
+      </div>
+    </section>
+  </main>
+
+  <div class="modal-backdrop" id="modalBackdrop" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+      <button class="modal-close" id="modalClose" type="button" aria-label="Close analysis">✕</button>
+      <div class="modal-body" id="modalBody"></div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" hidden></div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
