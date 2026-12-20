@@ -169,8 +169,6 @@ def _extract_budget(text):
         budget["evidence"].append(max_hit[1])
 
     min_hit = None
-    if budget["max"] is not found:  # placeholder to keep linters calm
-        pass
     min_patterns = [
         r"(?:over|above|more than|at least|starting at|minimum of|>=|>)\s*" + _MONEY,
         _MONEY + r"\s*(?:or more|\+|plus)\b",
