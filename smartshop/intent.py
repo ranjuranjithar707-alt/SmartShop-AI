@@ -3,6 +3,7 @@
 import re
 
 from .nlp import normalize, tokenize
+from .preferences import CONCEPTS
 
 SUFFIX_TOKENS = {"pro", "mini", "lite", "se", "one", "air", "open", "daily", "plus", "max", "ultra"}
 
@@ -144,6 +145,8 @@ def classify(message, prefs, product_matches, session_state):
 
     if compare_signal and (len(product_matches) >= 2 or "vs" in text or "versus" in text or "compare" in text):
         return "compare"
+    if compare_signal and has_last:
+        return "compare"
     if trust_signal and product_matches:
         return "trust"
     if trust_signal and REVIEW_PHRASE_RE.search(text) and not recommend_cues:
@@ -165,7 +168,12 @@ def classify(message, prefs, product_matches, session_state):
         return "more"
     if product_matches and not recommend_cues and not strong_request:
         # a named product with no shopping cues: aspect/review question or plain product info
-        if prefs.get("concepts") or trust_signal:
+        name_l = (product_matches[0][0].get("name") or "").lower()
+        aspect_concepts = [
+            c for c in (prefs.get("concepts") or [])
+            if not any(p in name_l for p in [c] + CONCEPTS.get(c, []))
+        ]
+        if trust_signal or aspect_concepts:
             return "trust"
         return "product"
     if has_constraints and REFINE_RE.search(text) and re.search(
