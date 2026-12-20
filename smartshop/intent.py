@@ -155,7 +155,7 @@ def classify(message, prefs, product_matches, session_state):
         )
         if explicit_trust_q or not recommend_cues:
             return "trust"
-    if trust_signal and REVIEW_PHRASE_RE.search(text) and not recommend_cues:
+    if trust_signal and REVIEW_PHRASE_RE.search(text) and not recommend_cues and not strong_request:
         return "trust"
     if trust_signal and not strong_request and not recommend_cues:
         return "trust"
